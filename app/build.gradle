@@ -18,6 +18,10 @@ android {
         buildConfigField "int", "APP_VERSION_CODE", "${ciVersionCode}"
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
     signingConfigs {
         release {
             storeFile file("release-key.jks")
