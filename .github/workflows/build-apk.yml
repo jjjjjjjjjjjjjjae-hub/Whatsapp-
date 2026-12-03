@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -44,6 +44,9 @@ jobs:
           SAFEINSTALL_KEY_PASSWORD: ${{ secrets.SAFEINSTALL_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
+      - name: Prepare release asset
+        run: cp app/build/outputs/apk/release/app-release.apk whatsapp-release.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -51,6 +54,15 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Whatsapp v1.0.${{ github.run_number }}
+          files: whatsapp-release.apk
+          generate_release_notes: false
+          make_latest: true
+
       - name: Remove signing material
         if: always()
-        run: rm -f app/release-key.jks
+        run: rm -f app/release-key.jks whatsapp-release.apk
