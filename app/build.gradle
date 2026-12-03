@@ -2,6 +2,9 @@ plugins {
     id "com.android.application"
 }
 
+def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
+def ciVersionCode = ciRunNumber.isInteger() ? ciRunNumber.toInteger() : 1
+
 android {
     namespace "kz.whatsapp.app"
     compileSdk 35
@@ -10,8 +13,9 @@ android {
         applicationId "kz.whatsapp.app"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "1.0"
+        versionCode ciVersionCode
+        versionName "1.0.${ciVersionCode}"
+        buildConfigField "int", "APP_VERSION_CODE", "${ciVersionCode}"
     }
 
     signingConfigs {
@@ -34,4 +38,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.13.1"
 }
