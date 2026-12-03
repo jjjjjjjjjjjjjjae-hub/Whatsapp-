@@ -34,9 +34,11 @@ import org.json.JSONObject;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -55,13 +57,17 @@ public class MainActivity extends Activity {
     private WebView webView;
     private WebView popupView;
     private PermissionRequest pendingPermissionRequest;
+    private File pendingInstallApk;
     private ValueCallback<Uri[]> filePathCallback;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
     private boolean reloadScheduled;
+    private String trialLayoutCss;
+    private String startUrl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        startUrl = resolveStartUrl(getIntent());
 
         rootView = new FrameLayout(this);
         rootView.setBackgroundColor(Color.rgb(17, 26, 25));
@@ -69,7 +75,7 @@ public class MainActivity extends Activity {
 
         webView = createWebView(false);
         rootView.addView(webView, fullSizeLayoutParams());
-        webView.loadUrl(START_URL);
+        webView.loadUrl(startUrl);
 
         checkForUpdates();
     }
@@ -91,7 +97,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
 
-                if (popup && isSiteUrl(uri)) {
+                if (popup && isAllowedSiteUrl(uri)) {
                     closePopup();
                     webView.loadUrl(uri.toString());
                     return true;
@@ -112,6 +118,9 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
+                if (url != null && isAllowedSiteUrl(Uri.parse(url))) {
+                    applyTrialLayout(view);
+                }
             }
 
             @Override
@@ -188,6 +197,33 @@ public class MainActivity extends Activity {
         return target;
     }
 
+    private void applyTrialLayout(WebView view) {
+        if (trialLayoutCss == null) {
+            trialLayoutCss = readTrialLayoutCss();
+        }
+        if (trialLayoutCss.isEmpty()) {
+            return;
+        }
+
+        String script = "(function(){"
+                + "var old=document.getElementById('jcom-trial-layout-v1');"
+                + "if(old)old.remove();"
+                + "var style=document.createElement('style');"
+                + "style.id='jcom-trial-layout-v1';"
+                + "style.textContent=" + JSONObject.quote(trialLayoutCss) + ";"
+                + "(document.head||document.documentElement).appendChild(style);"
+                + "})();";
+        view.evaluateJavascript(script, null);
+    }
+
+    private String readTrialLayoutCss() {
+        try (InputStream input = getAssets().open("trial-layout.css")) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            return "";
+        }
+    }
+
     private void configureSettings(WebView target) {
         WebSettings settings = target.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -206,9 +242,60 @@ public class MainActivity extends Activity {
 
     private boolean isSiteUrl(Uri uri) {
         String host = uri.getHost();
-        return host != null
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && host != null
                 && (host.equals("whatsapp-io.pages.dev")
                 || host.endsWith(".whatsapp-io.pages.dev"));
+    }
+
+    private boolean isAllowedSiteUrl(Uri uri) {
+        if (isSiteUrl(uri)) {
+            return true;
+        }
+
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || host == null) {
+            return false;
+        }
+
+        if (!BuildConfig.DEBUG) {
+            return false;
+        }
+
+        return host.equalsIgnoreCase("localhost")
+                || host.equals("127.0.0.1")
+                || host.equals("10.0.2.2")
+                || host.equals("10.0.3.2")
+                || isPrivateIpv4(host);
+    }
+
+    private boolean isPrivateIpv4(String host) {
+        String[] parts = host.split("\\.");
+        if (parts.length != 4) {
+            return false;
+        }
+
+        try {
+            int first = Integer.parseInt(parts[0]);
+            int second = Integer.parseInt(parts[1]);
+            return first == 10
+                    || (first == 192 && second == 168)
+                    || (first == 172 && second >= 16 && second <= 31);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private String resolveStartUrl(Intent intent) {
+        String requestedUrl = intent == null ? null : intent.getStringExtra("start_url");
+        if (requestedUrl == null || requestedUrl.trim().isEmpty()) {
+            return START_URL;
+        }
+
+        Uri candidate = Uri.parse(requestedUrl.trim());
+        return isAllowedSiteUrl(candidate) ? candidate.toString() : START_URL;
     }
 
     private void closePopup() {
@@ -228,7 +315,7 @@ public class MainActivity extends Activity {
         view.postDelayed(() -> {
             reloadScheduled = false;
             if (view.getUrl() == null || view.getUrl().isEmpty()) {
-                view.loadUrl(START_URL);
+                view.loadUrl(startUrl);
             } else {
                 view.reload();
             }
@@ -242,12 +329,12 @@ public class MainActivity extends Activity {
 
         webView = createWebView(false);
         rootView.addView(webView, fullSizeLayoutParams());
-        webView.loadUrl(lastUrl == null || lastUrl.isEmpty() ? START_URL : lastUrl);
+        webView.loadUrl(lastUrl == null || lastUrl.isEmpty() ? startUrl : lastUrl);
     }
 
     private void handleWebPermissionRequest(PermissionRequest request) {
         String origin = request.getOrigin() == null ? "" : request.getOrigin().toString();
-        if (!origin.startsWith("https://whatsapp-io.pages.dev")) {
+        if (!isAllowedSiteUrl(Uri.parse(origin))) {
             request.deny();
             return;
         }
@@ -271,8 +358,16 @@ public class MainActivity extends Activity {
         if (missing.isEmpty()) {
             request.grant(request.getResources());
         } else {
+            denyPendingPermissionRequest();
             pendingPermissionRequest = request;
             requestPermissions(missing.toArray(new String[0]), MEDIA_PERMISSION_REQUEST);
+        }
+    }
+
+    private void denyPendingPermissionRequest() {
+        if (pendingPermissionRequest != null) {
+            pendingPermissionRequest.deny();
+            pendingPermissionRequest = null;
         }
     }
 
@@ -286,6 +381,8 @@ public class MainActivity extends Activity {
             return;
         }
 
+        PermissionRequest request = pendingPermissionRequest;
+        pendingPermissionRequest = null;
         boolean granted = true;
         for (int result : grantResults) {
             if (result != PackageManager.PERMISSION_GRANTED) {
@@ -295,11 +392,10 @@ public class MainActivity extends Activity {
         }
 
         if (granted) {
-            pendingPermissionRequest.grant(pendingPermissionRequest.getResources());
+            request.grant(request.getResources());
         } else {
-            pendingPermissionRequest.deny();
+            request.deny();
         }
-        pendingPermissionRequest = null;
     }
 
     @Override
@@ -428,8 +524,14 @@ public class MainActivity extends Activity {
     }
 
     private void installApk(File apk) {
+        if (apk == null || !apk.isFile()) {
+            Toast.makeText(this, "Жаңарту файлы табылмады", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstallApk = apk;
             Toast.makeText(
                     this,
                     "Жаңарту үшін осы қолданбаға белгісіз қолданбаларды орнатуға рұқсат беріңіз",
@@ -443,6 +545,7 @@ public class MainActivity extends Activity {
             return;
         }
 
+        pendingInstallApk = null;
         Uri apkUri = FileProvider.getUriForFile(
                 this,
                 getPackageName() + ".fileprovider",
@@ -451,7 +554,23 @@ public class MainActivity extends Activity {
         Intent install = new Intent(Intent.ACTION_VIEW);
         install.setDataAndType(apkUri, "application/vnd.android.package-archive");
         install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(install);
+        try {
+            startActivity(install);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "APK орнатқышы табылмады", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingInstallApk != null
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || getPackageManager().canRequestPackageInstalls())) {
+            File apk = pendingInstallApk;
+            pendingInstallApk = null;
+            installApk(apk);
+        }
     }
 
     @Override
@@ -462,6 +581,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        denyPendingPermissionRequest();
+        pendingInstallApk = null;
         background.shutdownNow();
         closePopup();
         if (webView != null) {
