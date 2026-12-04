@@ -7,6 +7,7 @@
   --trial-muted: #a8b4bc;
   --trial-accent: #25d366;
   --trial-header-inset: 7.5cqw;
+  --safe-area-top: var(--trial-header-inset) !important;
 }
 
 html,
@@ -84,6 +85,52 @@ body {
 .chat-list {
   top: calc(47.5cqw + var(--trial-header-inset)) !important;
 }
+
+.calls-content {
+  inset: var(--trial-header-inset) 0 16.53cqw 0 !important;
+}
+
+.updates-unavailable-back,
+.calls-unavailable-back,
+.contacts-unavailable-back {
+  top: var(--trial-header-inset) !important;
+}
+
+.updates-header {
+  top: 0 !important;
+  height: calc(13.3cqw + var(--trial-header-inset)) !important;
+  padding-top: var(--trial-header-inset) !important;
+  box-sizing: border-box !important;
+}
+
+.contacts-reference {
+  height: calc(100% - var(--trial-header-inset)) !important;
+  transform: translateY(var(--trial-header-inset)) !important;
+}
+
+.contact-back,
+.contact-search,
+.contact-menu {
+  top: var(--trial-header-inset) !important;
+}
+
+.settings-reference-scroll {
+  padding-top: var(--trial-header-inset) !important;
+  box-sizing: border-box !important;
+}
+
+.settings-header,
+.profile-edit-header,
+.calls-favorites-header,
+.calls-search-header {
+  padding-top: var(--trial-header-inset) !important;
+  box-sizing: border-box !important;
+}
+
+.settings-header { height: calc(11.1cqw + var(--trial-header-inset)) !important; }
+.profile-edit-header { height: calc(12cqw + var(--trial-header-inset)) !important; }
+.calls-favorites-header { height: calc(14cqw + var(--trial-header-inset)) !important; }
+.calls-search-header { height: calc(13cqw + var(--trial-header-inset)) !important; }
 
 .chat {
   min-height: 16.85cqw !important;
