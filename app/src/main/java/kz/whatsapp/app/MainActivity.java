@@ -212,6 +212,17 @@ public class MainActivity extends Activity {
                 + "style.id='jcom-trial-layout-v1';"
                 + "style.textContent=" + JSONObject.quote(trialLayoutCss) + ";"
                 + "(document.head||document.documentElement).appendChild(style);"
+                + "var media=navigator.mediaDevices;"
+                + "if(media&&media.getUserMedia&&!media.__jcomAudioCallFix){"
+                + "var nativeGetUserMedia=media.getUserMedia.bind(media);"
+                + "media.getUserMedia=function(constraints){"
+                + "var overlay=document.querySelector('.voice-call-overlay');"
+                + "var audioCall=constraints&&constraints.audio&&constraints.video&&overlay&&!overlay.classList.contains('video-mode');"
+                + "if(audioCall)constraints=Object.assign({},constraints,{video:false});"
+                + "return nativeGetUserMedia(constraints);"
+                + "};"
+                + "media.__jcomAudioCallFix=true;"
+                + "}"
                 + "})();";
         view.evaluateJavascript(script, null);
     }
