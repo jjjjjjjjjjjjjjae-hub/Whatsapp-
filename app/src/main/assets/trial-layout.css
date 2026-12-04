@@ -90,6 +90,24 @@ body {
   inset: var(--trial-header-inset) 0 16.53cqw 0 !important;
 }
 
+/* Keep the calls header controls in separate, visual-sized touch zones. */
+.calls-content > .calls-menu-hit,
+.calls-content > .calls-search-hit {
+  top: 0 !important;
+  width: 10cqw !important;
+  height: 10cqw !important;
+  z-index: 20 !important;
+  pointer-events: auto !important;
+}
+
+.calls-content > .calls-menu-hit {
+  right: 0 !important;
+}
+
+.calls-content > .calls-search-hit {
+  right: 10cqw !important;
+}
+
 .updates-unavailable-back,
 .calls-unavailable-back,
 .contacts-unavailable-back {
