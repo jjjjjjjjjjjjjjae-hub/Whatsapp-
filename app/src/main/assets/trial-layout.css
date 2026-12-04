@@ -6,6 +6,7 @@
   --trial-text: #f4f7f8;
   --trial-muted: #a8b4bc;
   --trial-accent: #25d366;
+  --trial-header-inset: 7.5cqw;
 }
 
 html,
@@ -27,8 +28,9 @@ body {
 }
 
 .header {
-  height: 13.3cqw !important;
-  padding: 0 3.55cqw !important;
+  height: calc(13.3cqw + var(--trial-header-inset)) !important;
+  padding: var(--trial-header-inset) 3.55cqw 0 !important;
+  box-sizing: border-box !important;
 }
 
 .brand {
@@ -80,7 +82,7 @@ body {
 }
 
 .chat-list {
-  top: 47.5cqw !important;
+  top: calc(47.5cqw + var(--trial-header-inset)) !important;
 }
 
 .chat {
